@@ -22,7 +22,7 @@ you can use in automations and dashboards.
 ## Requirements
 
 - Home Assistant 2025.x. The integration is tested against 2025.1.4.
-- The foXaCe Ajax integration, v0.38 or v0.39, set up in **Alarmio proxy mode**.
+- The foXaCe Ajax integration, v0.38, v0.39 or v0.40, set up in **Alarmio proxy mode**.
 - An Alarmio account. Alarmio Health reuses the session foXaCe already has and holds no credentials of its own.
 
 ## Install
@@ -193,4 +193,4 @@ Space Grotesk, Inter and JetBrains Mono. See `custom_components/alarmio_health/w
 
 ## Licence
 
-MIT, see `LICENSE`. The bundled fonts (Space Grotesk, Inter, JetBrains Mono) are under the SIL Open Font License; see `custom_components/alarmio_health/www/fonts/LICENSES.md`. Test fixtures copied from foXaCe's integration (MIT) are in `tests/fixtures/foxace-0.39.0/` with their licence.
+MIT, see `LICENSE`. The bundled fonts (Space Grotesk, Inter, JetBrains Mono) are under the SIL Open Font License; see `custom_components/alarmio_health/www/fonts/LICENSES.md`. Test fixtures copied from foXaCe's integration (MIT) are in `tests/fixtures/foxace-0.40.1/` with their licence.

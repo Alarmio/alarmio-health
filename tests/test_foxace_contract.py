@@ -8,7 +8,7 @@ from pathlib import Path
 
 from custom_components.alarmio_health.foxace_adapter import ARMED_STATES
 
-FIX = Path(__file__).parent / "fixtures" / "foxace-0.39.0"
+FIX = Path(__file__).parent / "fixtures" / "foxace-0.40.1"
 
 
 def _tree(source: str) -> ast.Module:
