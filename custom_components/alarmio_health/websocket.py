@@ -96,6 +96,14 @@ async def ws_summary(hass: HomeAssistant, coordinator: AlarmioHealthCoordinator,
     result["integration_version"] = VERSION
     result["share_diagnostics"] = coordinator.share_diagnostics
     result["queued_heartbeats"] = coordinator.heartbeat.queued
+    view = coordinator.subscription_view()
+    result["subscription"] = {
+        "state": view.state,
+        "text": view.text,
+        "expires_on": view.expires_on.isoformat() if view.expires_on else None,
+        "ends_on": view.ends_on.isoformat() if view.ends_on else None,
+        "days_left": view.days_left,
+    }
     result["diagnostics_preview"] = await coordinator.diagnostics_preview() if coordinator.share_diagnostics else None
     return result
 

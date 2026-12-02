@@ -112,3 +112,35 @@ describe("createMockApi", () => {
     });
   });
 });
+
+describe("subscription scenarios", () => {
+  const withData = SCENARIOS.filter((s): s is Scenario => s !== "error");
+  const stateOf = async (s: Scenario) => (await createMockApi(s).summary()).subscription;
+  it("each subscription scenario reports its own state, with a sentence", async () => {
+    for (const s of ["trial", "active", "expiring", "grace", "ended"] as const) {
+      const sub = await stateOf(s);
+      expect([s, sub.state]).toEqual([s, s]);
+      expect(sub.text.length, s).toBeGreaterThan(0);
+    }
+  });
+  it("every other data scenario reports unknown with no text, as an old server does", async () => {
+    for (const s of withData.filter((x) => !["trial", "active", "expiring", "grace", "ended"].includes(x))) {
+      expect([s, await stateOf(s)]).toEqual([s, { state: "unknown", text: "", expires_on: null, ends_on: null, days_left: null }]);
+    }
+  });
+  it("the subscription scenarios are otherwise the healthy data", async () => {
+    const healthy = await createMockApi("healthy").summary();
+    for (const s of ["trial", "active", "expiring", "grace", "ended"] as const) {
+      const { subscription: _ignored, ...rest } = await createMockApi(s).summary();
+      const { subscription: _h, ...healthyRest } = healthy;
+      expect(rest, s).toEqual(healthyRest);
+    }
+  });
+  it("the attention sentences name where to renew and the dates are ISO", async () => {
+    for (const s of ["expiring", "grace", "ended"] as const) {
+      const sub = await stateOf(s);
+      expect(sub.text, s).toContain("alarmio.net");
+      expect(sub.ends_on, s).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+  });
+});

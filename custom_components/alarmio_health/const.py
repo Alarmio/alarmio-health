@@ -3,10 +3,11 @@
 from datetime import timedelta
 
 DOMAIN = "alarmio_health"
-VERSION = "0.2.2"
+VERSION = "0.3.0"
 SCAN_INTERVAL = timedelta(seconds=60)
 STORE_KEY = f"{DOMAIN}.incidents"
 STORE_VERSION = 1
+SUBSCRIPTION_STORE_KEY = f"{DOMAIN}.subscription"
 CONF_SHARE_DIAGNOSTICS = "share_diagnostics"
 PROBES = ("alarmio", "tls", "session", "foxace", "stream", "ajax", "gateway", "internet", "ajaxcloud")
 PROBE_TITLES = {

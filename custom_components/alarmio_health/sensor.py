@@ -21,6 +21,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     entities: list[SensorEntity] = [StatusSensor(coordinator, entry.entry_id, p) for p in PROBES]
     entities.append(LatencySensor(coordinator, entry.entry_id))
+    entities.append(SubscriptionSensor(coordinator, entry.entry_id))
     async_add_entities(entities)
 
 
@@ -76,3 +77,32 @@ class LatencySensor(HealthEntity, SensorEntity):
         """Return the latency in ms (1 decimal), or None when unknown."""
         result = self._result("alarmio")
         return round(result.latency_ms, 1) if result and result.latency_ms is not None else None
+
+
+class SubscriptionSensor(HealthEntity, SensorEntity):
+    """The Alarmio subscription state: for automations ("notify me when it is expiring") and the panel."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["unknown", "trial", "active", "expiring", "grace", "ended"]
+    _attr_name = "Alarmio subscription"
+
+    def __init__(self, coordinator: AlarmioHealthCoordinator, entry_id: str) -> None:
+        """Create the subscription sensor."""
+        super().__init__(coordinator, entry_id)
+        self._attr_unique_id = f"{entry_id}_subscription"
+
+    @property
+    def native_value(self) -> str:
+        """The state today: unknown until the server has reported one."""
+        return self.coordinator.subscription_view().state
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str | int | None]:
+        """The sentence the panel shows, and the dates, so automations can use them."""
+        view = self.coordinator.subscription_view()
+        return {
+            "detail": view.text[:MAX_DETAIL_LENGTH],
+            "expires_on": view.expires_on.isoformat() if view.expires_on else None,
+            "ends_on": view.ends_on.isoformat() if view.ends_on else None,
+            "days_left": view.days_left,
+        }

@@ -11,9 +11,9 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.alarmio_health.const import PROBES
 from custom_components.alarmio_health.coordinator import AlarmioHealthCoordinator
-from custom_components.alarmio_health.heartbeat import HeartbeatClient
+from custom_components.alarmio_health.heartbeat import Exchange, HeartbeatClient
 from custom_components.alarmio_health.incidents import IncidentTracker
-from custom_components.alarmio_health.models import DeviceHealth, FoxaceSnapshot, ProbeResult, Status
+from custom_components.alarmio_health.models import DeviceHealth, FoxaceSnapshot, ProbeResult, StageTimings, Status
 
 NOW = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)
 
@@ -314,3 +314,62 @@ async def test_a_single_slow_reading_keeps_its_latency_and_has_no_warning_text(
     _alarmio_sequence(monkeypatch, [Status.DEGRADED])
     result = (await _build(hass, _ok, _snapshot())._async_update_data())["alarmio"]
     assert (result.status, result.latency_ms, result.detail) == (Status.HEALTHY, 1500.0, "")
+
+
+def _exchange(reply, status=200, downgraded=False):
+    return Exchange(status, reply, StageTimings(), 0.1, downgraded)
+
+
+async def test_a_subscription_block_in_the_reply_is_kept_and_persisted(hass: HomeAssistant) -> None:
+    coordinator = _build(hass, _ok, _snapshot())
+    coordinator.subscription_store = MagicMock()
+    block = {"state": "active", "expires_on": "2026-12-14", "ends_on": "2026-12-17", "days_left": 12}
+    coordinator.heartbeat.last_exchange = _exchange({"ok": True, "subscription": block})
+    coordinator._observe_subscription()
+    assert coordinator.subscription.info is not None and coordinator.subscription.info.state == "active"
+    coordinator.subscription_store.async_delay_save.assert_called_once()
+    coordinator._observe_subscription()
+    coordinator.subscription_store.async_delay_save.assert_called_once()  # an unchanged block is not saved again
+
+
+@pytest.mark.parametrize(
+    "exchange",
+    [None, _exchange({"ok": True}), _exchange({"ok": True, "subscription": {"state": "nonsense"}}),
+     _exchange(None, status=401), _exchange({"ok": True, "subscription": {"state": "active"}}, downgraded=True),
+     _exchange({"ok": True, "subscription": {"state": "active"}}, status=202)],
+)
+async def test_no_usable_block_changes_nothing(hass: HomeAssistant, exchange) -> None:
+    coordinator = _build(hass, _ok, _snapshot())
+    coordinator.heartbeat.last_exchange = exchange
+    coordinator._observe_subscription()
+    assert coordinator.subscription.info is None
+
+
+async def test_a_rejected_session_after_the_last_day_reads_as_ended(hass: HomeAssistant, monkeypatch) -> None:
+    coordinator = _build(hass, _ok, _snapshot())
+    coordinator.subscription.observe({"state": "active", "expires_on": "2026-11-20", "ends_on": "2026-11-23", "days_left": 3})
+    monkeypatch.setattr("custom_components.alarmio_health.coordinator.dt_util.utcnow", lambda: datetime(2026, 12, 2, 9, tzinfo=UTC))
+    monkeypatch.setattr(type(coordinator.heartbeat), "rejected", property(lambda self: True))
+    assert coordinator.subscription_view().state == "ended"
+    monkeypatch.setattr(type(coordinator.heartbeat), "rejected", property(lambda self: False))
+    assert coordinator.subscription_view().state == "unknown"
+
+
+async def test_the_subscription_never_changes_the_probe_results(hass: HomeAssistant) -> None:
+    coordinator = _build(hass, _ok, _snapshot())
+    before = await coordinator._async_update_data()
+    coordinator.subscription.observe({"state": "grace", "expires_on": "2026-12-01", "ends_on": "2026-12-04", "days_left": -1})
+    after = await coordinator._async_update_data()
+    assert {k: v.status for k, v in before.items()} == {k: v.status for k, v in after.items()}
+
+
+async def test_the_block_from_this_cycles_heartbeat_is_kept_in_the_same_cycle(hass: HomeAssistant) -> None:
+    """Observed AFTER the heartbeat is sent: observing before it would always read the previous cycle's reply."""
+    block = {"state": "active", "expires_on": "2099-01-10", "ends_on": "2099-01-13", "days_left": 9999}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"ok": True, "subscription": block})
+
+    coordinator = _build(hass, handler, _snapshot())
+    await coordinator._async_update_data()
+    assert coordinator.subscription.info is not None and coordinator.subscription.info.state == "active"

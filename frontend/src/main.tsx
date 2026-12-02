@@ -1,6 +1,6 @@
 // Dev harness entry. The production entry is element.tsx; nothing here ships in www/panel.js.
 // ?view=chain|trace renders only the signal chain or the echo trace (component review before App wires it).
-// ?mock=healthy|degraded|down|empty|error|slow|sparse|route|gateway|direct  ?theme=light|dark  ?narrow=1 (shows the phone menu-button header)
+// ?mock=healthy|degraded|down|empty|error|slow|sparse|route|gateway|direct|trial|active|expiring|grace|ended  ?theme=light|dark  ?narrow=1 (shows the phone menu-button header)
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import css from "./index.css?inline";

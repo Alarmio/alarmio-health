@@ -169,3 +169,18 @@ async def test_queued_flush_posts_also_ask_for_a_fresh_connection() -> None:
     await client.send(URL, "tok", _payload(), NOW)
     assert len(seen) == 2  # the queued flush, then the current one
     assert all(r.headers["connection"] == "close" for r in seen)
+
+
+async def test_rejected_turns_true_after_repeated_401s_and_resets_on_success() -> None:
+    answers = {"status": 401}
+    client = _client(lambda request: httpx.Response(answers["status"], json={}))
+    assert client.rejected is False
+    for _ in range(6):
+        result = await client.send(URL, "tok", _payload(), NOW)
+        assert client.rejected == (result.status is Status.DOWN), "rejected must agree with the session probe"
+        if client.rejected:
+            break
+    assert client.rejected is True
+    answers["status"] = 200
+    await client.send(URL, "tok", _payload(), NOW)
+    assert client.rejected is False

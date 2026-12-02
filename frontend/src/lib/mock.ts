@@ -1,8 +1,8 @@
 import type { Api } from "./api";
-import type { ChainNode, History, Incident, Link, NodeId, Range, Status, Summary, Trace } from "./types";
+import type { ChainNode, History, Incident, Link, NodeId, Range, Status, Summary, SubscriptionSummary, Trace } from "./types";
 
-export type Scenario = "healthy" | "degraded" | "down" | "empty" | "error" | "slow" | "sparse" | "route" | "gateway" | "direct";
-export const SCENARIOS: readonly Scenario[] = ["healthy", "degraded", "down", "empty", "error", "slow", "sparse", "route", "gateway", "direct"];
+export type Scenario = "healthy" | "degraded" | "down" | "empty" | "error" | "slow" | "sparse" | "route" | "gateway" | "direct" | "trial" | "active" | "expiring" | "grace" | "ended";
+export const SCENARIOS: readonly Scenario[] = ["healthy", "degraded", "down", "empty", "error", "slow", "sparse", "route", "gateway", "direct", "trial", "active", "expiring", "grace", "ended"];
 export const SLOW_MS = 1500;
 
 type Data = "healthy" | "degraded" | "down" | "empty" | "route" | "gateway" | "direct";
@@ -39,11 +39,31 @@ const HEALTHY_TRACE: Trace = {
 };
 const ROUTE_CAUSE = "Packets to Alarmio were lost (3 of 5 pings). Alarmio itself answered in 3 ms.";
 
+/** The subscription scenarios are the healthy data plus one subscription state; every other scenario reports `unknown`, as an old server does. */
+const NO_SUBSCRIPTION: SubscriptionSummary = { state: "unknown", text: "", expires_on: null, ends_on: null, days_left: null };
+const SUBSCRIPTIONS: Partial<Record<Scenario, SubscriptionSummary>> = {
+  trial: { state: "trial", text: "Your trial ends on 6 Dec 2026.", expires_on: "2026-12-06", ends_on: "2026-12-06", days_left: 4 },
+  active: { state: "active", text: "Your subscription runs until 14 Dec 2026.", expires_on: "2026-12-14", ends_on: "2026-12-17", days_left: 12 },
+  expiring: {
+    state: "expiring", expires_on: "2026-12-07", ends_on: "2026-12-10", days_left: 5,
+    text: "Your subscription period ends on 7 Dec 2026 (in 5 days). Renew at alarmio.net to keep Alarmio running.",
+  },
+  grace: {
+    state: "grace", expires_on: "2026-12-01", ends_on: "2026-12-04", days_left: -1,
+    text: "Payment is overdue. Alarmio keeps working until 4 Dec 2026. Renew at alarmio.net.",
+  },
+  ended: {
+    state: "ended", expires_on: "2026-11-20", ends_on: "2026-11-23", days_left: -12,
+    text: "Alarmio has stopped serving this account. The subscription ended on 23 Nov 2026. Renew at alarmio.net.",
+  },
+};
+type WithoutSubscription = Omit<Summary, "subscription">;
+
 type Echo = Pick<Summary, "chain" | "trace" | "cause" | "cause_status" | "integration_version">;
 const echo = (chain: ChainNode[], trace: Trace, cause: string, cause_status: Status): Echo =>
   ({ chain, trace, cause, cause_status, integration_version: "0.2.0" });
 
-function build(scenario: Data): { summary: Summary; incidents: Incident[]; history: (range: Range) => History } {
+function build(scenario: Data): { summary: WithoutSubscription; incidents: Incident[]; history: (range: Range) => History } {
   const now = Date.now();
   const iso = (minutesAgo: number): string => new Date(now - minutesAgo * 60000).toISOString();
   const ok: [Status, string] = ["healthy", ""];
@@ -56,7 +76,7 @@ function build(scenario: Data): { summary: Summary; incidents: Incident[]; histo
       { name: "Hallway smoke", online: true, malfunctions: 0, battery: 64, signal: 3 },
     ],
   };
-  const summaries: Record<Data, Summary> = {
+  const summaries: Record<Data, WithoutSubscription> = {
     healthy: {
       links: links({ ajax: ok, alarmio: ok, foxace: ok, ha: ok }, { ajax: 34, alarmio: 112, foxace: 58 }),
       probes: {}, down_since: null, share_diagnostics: true, queued_heartbeats: 0, diagnostics_preview: diag,
@@ -161,7 +181,9 @@ export function createMockApi(scenario: Scenario): Api {
     const fail = (): Promise<never> => Promise.reject(new Error("The mock API is set to fail."));
     return { summary: fail, history: fail, incidents: fail, runE2E: fail };
   }
-  const data = build(scenario === "slow" || scenario === "sparse" ? "healthy" : scenario);
+  const healthyData = scenario === "slow" || scenario === "sparse" || scenario in SUBSCRIPTIONS;
+  const data = build(healthyData ? "healthy" : (scenario as Data));
+  const subscription = SUBSCRIPTIONS[scenario] ?? NO_SUBSCRIPTION;
   const delay = scenario === "slow" ? SLOW_MS : 0;
   const later = async <T,>(value: () => T): Promise<T> => {
     if (delay) await wait(delay);
@@ -169,7 +191,7 @@ export function createMockApi(scenario: Scenario): Api {
   };
   const down = scenario === "down";
   return {
-    summary: () => later(() => data.summary),
+    summary: () => later(() => ({ ...data.summary, subscription })),
     history: (range) => later(() => (scenario === "sparse" ? sparseHistory(data.history(range)) : data.history(range))),
     incidents: () => later(() => data.incidents),
     runE2E: () => later(() => ({

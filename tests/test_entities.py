@@ -10,6 +10,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.alarmio_health.const import DOMAIN, PROBES
 from custom_components.alarmio_health.models import ProbeResult, Status
+from custom_components.alarmio_health.subscription import SubscriptionTracker
 
 PANEL = "custom_components.alarmio_health.panel.async_register_panel"
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -46,17 +47,19 @@ async def test_entities_are_registered_with_stable_unique_ids(hass: HomeAssistan
     expected = {
         *(("sensor", f"e1_{p}_status") for p in PROBES),
         ("sensor", "e1_alarmio_latency"),
+        ("sensor", "e1_subscription"),
         *(("binary_sensor", f"e1_{p}_problem") for p in PROBES),
         ("switch", "e1_share_diagnostics"),
     }
     actual = {(e.domain, e.unique_id) for e in registry.entities.values() if e.platform == DOMAIN}
     assert actual == expected
-    assert len(expected) == 20
+    assert len(expected) == 21
     entity_ids = [e.entity_id for e in registry.entities.values() if e.platform == DOMAIN]
-    assert len(set(entity_ids)) == 20
+    assert len(set(entity_ids)) == 21
     assert "sensor.alarmio_health_alarmio_reachability" in entity_ids
     assert "binary_sensor.alarmio_health_event_stream_problem" in entity_ids
     assert "switch.alarmio_health_share_diagnostics_with_alarmio" in entity_ids
+    assert "sensor.alarmio_health_alarmio_subscription" in entity_ids
 
 
 async def test_entity_categories_and_device(hass: HomeAssistant) -> None:
@@ -167,3 +170,44 @@ async def test_only_the_foxace_status_sensor_is_deprecated(hass: HomeAssistant) 
     for probe in PROBES:
         if probe != "foxace":
             assert "deprecated" not in hass.states.get(_eid(hass, "sensor", f"e1_{probe}_status")).attributes
+
+
+async def test_the_stored_subscription_block_is_restored_at_setup(hass: HomeAssistant, hass_storage) -> None:
+    hass_storage["alarmio_health.subscription"] = {
+        "version": 1, "key": "alarmio_health.subscription",
+        "data": {"state": "active", "expires_on": "2099-01-10", "ends_on": "2099-01-13", "days_left": 9999},
+    }
+    entry = await _setup(hass)
+    info = entry.runtime_data.subscription.info
+    assert info is not None and (info.state, info.expires_on.isoformat()) == ("active", "2099-01-10")
+    assert entry.runtime_data.subscription_store is not None
+
+
+@pytest.mark.parametrize("stored", ["garbage", ["a", "list"], {"state": "nonsense"}, {}])
+async def test_unreadable_stored_subscription_data_never_blocks_setup(hass: HomeAssistant, hass_storage, stored) -> None:
+    hass_storage["alarmio_health.subscription"] = {"version": 1, "key": "alarmio_health.subscription", "data": stored}
+    entry = await _setup(hass)
+    assert entry.runtime_data.subscription.info is None
+    assert hass.states.get(_eid(hass, "sensor", f"{entry.entry_id}_alarmio_latency")) is not None
+
+
+async def test_subscription_sensor_follows_the_tracker(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    coordinator = entry.runtime_data
+    entity_id = _eid(hass, "sensor", f"{entry.entry_id}_subscription")
+    assert hass.states.get(entity_id).state == "unknown"
+    coordinator.subscription = SubscriptionTracker.from_dict(
+        {"state": "grace", "expires_on": "2026-12-01", "ends_on": "2026-12-04", "days_left": -1}
+    )
+    coordinator.async_update_listeners()
+    await hass.async_block_till_done()
+    state = hass.states.get(entity_id)
+    assert state.state == "grace"
+    assert state.attributes["ends_on"] == "2026-12-04" and "Payment is overdue" in state.attributes["detail"]
+    assert state.attributes["options"] == ["unknown", "trial", "active", "expiring", "grace", "ended"]
+
+
+async def test_the_subscription_sensor_is_not_a_probe(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    assert "subscription" not in PROBES
+    assert entry.runtime_data.data is not None and "subscription" not in entry.runtime_data.data

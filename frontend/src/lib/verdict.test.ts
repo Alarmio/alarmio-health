@@ -145,7 +145,8 @@ describe("verdict edge cases", () => {
 describe("summaryVerdict", () => {
   const base = (over: Partial<Summary>): Summary => ({
     links: healthy, probes: {}, down_since: null, share_diagnostics: false, queued_heartbeats: 0, diagnostics_preview: null,
-    chain: [], trace: { blamed: null, segments: [] }, cause: "", cause_status: "unknown", integration_version: "0.2.0", ...over,
+    chain: [], trace: { blamed: null, segments: [] }, cause: "", cause_status: "unknown", integration_version: "0.2.0",
+    subscription: { state: "unknown", text: "", expires_on: null, ends_on: null, days_left: null }, ...over,
   });
   const downLinks = [link("ajax", "healthy"), link("alarmio", "down", "Alarmio did not answer."), link("foxace", "healthy"), link("ha", "healthy")];
 

@@ -221,3 +221,39 @@ describe("App header", () => {
     expect(container.querySelectorAll("h1").length).toBe(1);
   });
 });
+
+describe("App subscription wiring", () => {
+  const load = async (name: Parameters<typeof createMockApi>[0]): Promise<void> => {
+    render(<App api={createMockApi(name)} />);
+    await flush();
+  };
+  const follows = (a: Node, b: Node): boolean => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  it.each(["expiring", "grace", "ended"] as const)("%s shows the notice right under the verdict and before the chain, and no quiet line", async (name) => {
+    await load(name);
+    const region = screen.getByRole("region", { name: "Subscription" });
+    expect(follows(screen.getByRole("heading", { level: 1 }), region)).toBe(true);
+    expect(follows(region, screen.getByRole("list", { name: "Alarm signal chain" }))).toBe(true);
+    expect(screen.queryByText(/^Your (subscription runs|trial ends)/)).toBeNull();
+  });
+  it.each([["trial", "Your trial ends on 6 Dec 2026."], ["active", "Your subscription runs until 14 Dec 2026."]] as const)(
+    "%s shows only the quiet line, just above the version line",
+    async (name, sentence) => {
+      await load(name);
+      expect(screen.queryByRole("region", { name: "Subscription" })).toBeNull();
+      const line = screen.getByText(sentence);
+      expect(follows(line, screen.getByText(/^Alarmio Health /))).toBe(true);
+    },
+  );
+  it.each(["healthy", "down", "empty", "direct"] as const)("%s shows nothing about the subscription", async (name) => {
+    await load(name);
+    expect(screen.queryByRole("region", { name: "Subscription" })).toBeNull();
+    expect(screen.queryByText(/^Your (subscription|trial)/)).toBeNull();
+  });
+  it("the subscription sentence never changes the verdict headline", async () => {
+    await load("ended");
+    const ended = screen.getByRole("heading", { level: 1 }).textContent;
+    cleanup();
+    await load("healthy");
+    expect(ended).toBe(screen.getByRole("heading", { level: 1 }).textContent);
+  });
+});

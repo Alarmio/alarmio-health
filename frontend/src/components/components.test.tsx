@@ -10,12 +10,14 @@ import { LatencyChart } from "./LatencyChart";
 import { LegacyChain } from "./LegacyChain";
 import { EchoTrace } from "./EchoTrace";
 import { SignalChain } from "./SignalChain";
+import { SubscriptionLine } from "./SubscriptionLine";
+import { SubscriptionNotice } from "./SubscriptionNotice";
 import { UptimeStrips } from "./UptimeStrips";
 import { Verdict } from "./Verdict";
 import { VersionLine } from "./VersionLine";
 import { Wordmark } from "./Wordmark";
 import { useState } from "react";
-import type { ChainNode, DeviceDiag, Diagnostics, Link, Range } from "@/lib/types";
+import type { ChainNode, DeviceDiag, Diagnostics, Link, Range, SubscriptionSummary } from "@/lib/types";
 import { installDomMatchers, stubResizeObserver } from "@/test-utils";
 import { createMockApi } from "@/lib/mock";
 import { chartSeries, haVar, statusColor } from "@/theme/tokens";
@@ -638,5 +640,40 @@ describe("VersionLine", () => {
   it("renders nothing for an empty version", () => {
     const { container } = render(<VersionLine version="" foxaceVersion="0.39.4" />);
     expect(container.childElementCount).toBe(0);
+  });
+});
+
+const sub = (state: SubscriptionSummary["state"], text = "Some sentence."): SubscriptionSummary =>
+  ({ state, text, expires_on: "2026-12-14", ends_on: "2026-12-17", days_left: 5 });
+
+describe("SubscriptionNotice and SubscriptionLine", () => {
+  it.each(["unknown", "trial", "active"] as const)("the notice shows nothing for %s", (state) => {
+    const { container } = render(<SubscriptionNotice subscription={sub(state)} />);
+    expect(container.innerHTML).toBe("");
+  });
+  it.each(["unknown", "expiring", "grace", "ended"] as const)("the line shows nothing for %s", (state) => {
+    const { container } = render(<SubscriptionLine subscription={sub(state)} />);
+    expect(container.innerHTML).toBe("");
+  });
+  it("both show nothing without data", () => {
+    expect(render(<SubscriptionNotice subscription={null} />).container.innerHTML).toBe("");
+    expect(render(<SubscriptionLine subscription={null} />).container.innerHTML).toBe("");
+  });
+  it.each([["expiring", "degraded", "triangle-alert"], ["grace", "degraded", "triangle-alert"], ["ended", "down", "octagon-x"]] as const)(
+    "the notice for %s uses the %s icon and colour, with the sentence",
+    (state, status, icon) => {
+      render(<SubscriptionNotice subscription={sub(state, "Renew at alarmio.net.")} />);
+      const region = screen.getByRole("region", { name: "Subscription" });
+      expect(within(region).getByText(/Renew at alarmio\.net\./)).toBeInTheDocument();
+      expect(region.querySelector(`[data-status-icon="${icon}"]`)).not.toBeNull();
+      expect(region.style.borderLeftColor).toBe(rgb(statusColor[status]));
+      expect(region.textContent).toContain(status === "down" ? "Down: " : "Needs attention: "); // the icon is announced, not just coloured
+    },
+  );
+  it("the quiet line is one muted sentence", () => {
+    render(<SubscriptionLine subscription={sub("active", "Your subscription runs until 14 Dec 2026.")} />);
+    const line = screen.getByText("Your subscription runs until 14 Dec 2026.");
+    expect(line.style.color).toBe(haVar.textMuted);
+    expect(line.tagName).toBe("P");
   });
 });

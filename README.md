@@ -144,6 +144,7 @@ All entities belong to one service device, "Alarmio Health". Unique IDs are `<en
 | `internet_problem` | Internet connection problem | binary sensor |
 | `ajaxcloud_problem` | Ajax cloud problem | binary sensor |
 | `alarmio_latency` | Alarmio latency | sensor (ms) |
+| `subscription` | Alarmio subscription | sensor (`unknown`, `trial`, `active`, `expiring`, `grace`, `ended`; attributes `detail`, `expires_on`, `ends_on`, `days_left`) |
 | `share_diagnostics` | Share diagnostics with Alarmio | switch |
 
 ## The panel
@@ -151,6 +152,7 @@ All entities belong to one service device, "Alarmio Health". Unique IDs are `<en
 A sidebar item named **Alarmio Health** opens the panel:
 
 - **Verdict:** one headline saying whether alarm events are reaching Home Assistant. When a hop is to blame it says which one in plain words, with the reason underneath (for example "The route to Alarmio is unreliable: Packets to Alarmio were lost (3 of 5 pings). Alarmio itself answered in 3 ms.").
+- **Subscription:** when your Alarmio subscription is about to end (7 days before for a paid plan, 3 for a trial), is overdue, or has ended, a short notice under the headline says so, with the date and where to renew. Otherwise a quiet line near the bottom shows the date. It never changes the headline: it answers a different question from "are alarm events reaching me". It needs an Alarmio server that reports the state and shows nothing against an older one. Once a subscription has ended Alarmio stops answering, so "ended" is worked out from the last end date the server reported. The same state is in the `Alarmio subscription` sensor, so you can build an automation such as "notify me when it is `expiring`".
 - **Signal chain:** Ajax hub, Ajax cloud, Alarmio, Internet, Router and Home Assistant, in the direction an event travels. Hops beyond the first break are dashed and marked "Not checked" (they are not shown as failed). When the route to Alarmio is the problem, the line between Alarmio and Internet carries the warning. Status is always shown as text and an icon, never colour alone.
 - **Last check:** one bar showing where the most recent check spent its time: router, internet, route to Alarmio, Alarmio itself and Ajax's cloud. Only the segment at fault is coloured. Hops that were not reached show as dashed placeholders. It needs the Alarmio server update; until then it shows "server timing unavailable" for the Alarmio parts.
 - **Uptime strips:** per-check history over 24h, 7d or 30d for the router, internet, Alarmio, Ajax cloud, event stream and Ajax devices. (The foXaCe strip is gone; the foXaCe sensor is deprecated.)

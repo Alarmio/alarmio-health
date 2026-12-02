@@ -11,11 +11,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.httpx_client import get_async_client
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN, STORE_KEY, STORE_VERSION
+from .const import DOMAIN, STORE_KEY, STORE_VERSION, SUBSCRIPTION_STORE_KEY
 from .coordinator import AlarmioHealthCoordinator
 from .foxace_adapter import FoxaceAdapter
 from .heartbeat import HeartbeatClient
 from .incidents import IncidentTracker
+from .subscription import SubscriptionTracker
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -53,6 +54,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: AlarmioHealthEntry) -> b
     coordinator = AlarmioHealthCoordinator(
         hass, entry, http, FoxaceAdapter(hass), tracker, store, HeartbeatClient(http)
     )
+    subscription_store: Store = Store(hass, STORE_VERSION, SUBSCRIPTION_STORE_KEY)
+    try:
+        coordinator.subscription = SubscriptionTracker.from_dict(await subscription_store.async_load())
+    except Exception as err:  # noqa: BLE001 - corrupt data must never block setup
+        _LOGGER.warning("Alarmio Health could not restore the subscription state (%s); starting fresh", type(err).__name__)
+    coordinator.subscription_store = subscription_store
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     entry.async_create_background_task(hass, coordinator.sampler.run(), "alarmio_health_loop_lag")

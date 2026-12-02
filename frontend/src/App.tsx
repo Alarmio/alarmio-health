@@ -8,6 +8,8 @@ import { LegacyChain } from "./components/LegacyChain";
 import { SignalChain } from "./components/SignalChain";
 import { UptimeStrips } from "./components/UptimeStrips";
 import { Verdict } from "./components/Verdict";
+import { SubscriptionLine } from "./components/SubscriptionLine";
+import { SubscriptionNotice } from "./components/SubscriptionNotice";
 import { VersionLine } from "./components/VersionLine";
 import { AppHeader } from "./components/AppHeader";
 import { Button } from "./components/ui/button";
@@ -117,6 +119,7 @@ export function App({ api, narrow = false, registerMenu = NO_MENU }: AppProps) {
       </Verdict>
       {summary ? (
         <>
+          <SubscriptionNotice subscription={summary.subscription} />
           {summary.chain.length > 0 ? (
             <>
               <SignalChain chain={summary.chain} blamed={summary.trace.blamed} causeStatus={summary.cause_status} />
@@ -146,6 +149,7 @@ export function App({ api, narrow = false, registerMenu = NO_MENU }: AppProps) {
           </div>
           <DeviceList diagnostics={summary.diagnostics_preview} sharing={summary.share_diagnostics} />
           <Controls sharing={summary.share_diagnostics} preview={summary.diagnostics_preview} queued={summary.queued_heartbeats} onRunE2E={api.runE2E} />
+          <SubscriptionLine subscription={summary.subscription} />
           <VersionLine version={summary.integration_version} foxaceVersion={summary.diagnostics_preview?.foxace_version ?? null} />
         </>
       ) : null}

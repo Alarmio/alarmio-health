@@ -35,6 +35,7 @@ from .foxace_adapter import FoxaceAdapter
 from .heartbeat import HeartbeatClient, build_payload
 from .incidents import IncidentTracker
 from .models import EchoResult, FoxaceSnapshot, NetSnapshot, ProbeResult, StageTimings, Status, Verdict
+from .subscription import SubscriptionTracker, SubscriptionView, assess
 from .net.attribution import apply_verdict
 from .net.blame import blame, gateway_filtered, internet_filtered
 from .net.gateway import read_default_gateway
@@ -84,6 +85,8 @@ class AlarmioHealthCoordinator(DataUpdateCoordinator[dict[str, ProbeResult]]):
         self._slow_streak = 0
         self._ssl_context = client_context()  # HA's shared, preloaded, verifying context (no I/O per cycle)
         self.echo = EchoTracker()
+        self.subscription = SubscriptionTracker()
+        self.subscription_store: Store[dict[str, Any]] | None = None
         self.sampler = LoopLagSampler()
         self.net: NetSnapshot | None = None
         self.verdict: Verdict | None = None
@@ -214,6 +217,23 @@ class AlarmioHealthCoordinator(DataUpdateCoordinator[dict[str, ProbeResult]]):
         self._recovered("ajax_direct")
         return ok, total_ms
 
+    def _observe_subscription(self) -> None:
+        """Take the `subscription` block from the last heartbeat reply, if there is a usable one; never raises."""
+        try:
+            exchange = self.heartbeat.last_exchange
+            reply = exchange.reply if exchange and exchange.status == 200 and not exchange.downgraded else None
+            raw = reply.get("subscription") if isinstance(reply, dict) else None
+            if self.subscription.observe(raw) and self.subscription_store is not None:
+                self.subscription_store.async_delay_save(self.subscription.to_dict, 30)
+        except Exception as err:  # noqa: BLE001
+            self._failed("subscription", err)
+            return
+        self._recovered("subscription")
+
+    def subscription_view(self) -> SubscriptionView:
+        """What to show about the subscription today. `assess` is pure, so this cannot fail."""
+        return assess(self.subscription.info, rejected=self.heartbeat.rejected, today=dt_util.utcnow().date())
+
     def _finish_echo(self, request: EchoRequest | None) -> EchoResult | None:
         """Heartbeat exchange to echo result: reply ok/slow, no reply lost, no echo in it unavailable."""
         if request is None:
@@ -315,6 +335,7 @@ class AlarmioHealthCoordinator(DataUpdateCoordinator[dict[str, ProbeResult]]):
             self._failed("network", err)
             echo_request, net_payload = None, None
         results["session"] = await self._send_heartbeat(results, snapshot, now, net=net_payload, echo=echo_request)
+        self._observe_subscription()
         results, net, verdict = self._network_verdict(
             results, now, hops, mode, lag_ms, proxy_mode, echo_request, direct_ok, direct_ms
         )

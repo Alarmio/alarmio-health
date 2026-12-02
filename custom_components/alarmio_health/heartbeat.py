@@ -277,6 +277,11 @@ class HeartbeatClient:
         """Number of payloads waiting to be delivered."""
         return len(self._queue)
 
+    @property
+    def rejected(self) -> bool:
+        """True once enough consecutive 401/403 answers have made the session DOWN (a renewal in progress is not)."""
+        return self._rejections >= REJECTIONS_BEFORE_DOWN
+
     def _warn_once(self, kind: str, message: str) -> None:
         """Log a WARNING the first time `kind` fails; `kind` is re-armed after a successful send."""
         if kind not in self._logged:

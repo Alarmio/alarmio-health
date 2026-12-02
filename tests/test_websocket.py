@@ -543,3 +543,11 @@ async def test_token_never_in_replies_or_logs(
     assert "tok-secret" not in caplog.text
 
 
+async def test_summary_carries_the_subscription_view(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) -> None:
+    entry = await _setup(hass)
+    client = await hass_ws_client(hass)
+    unknown = (await _call(client, 1, "alarmio_health/summary"))["result"]["subscription"]
+    assert unknown == {"state": "unknown", "text": "", "expires_on": None, "ends_on": None, "days_left": None}
+    entry.runtime_data.subscription.observe({"state": "active", "expires_on": "2099-01-10", "ends_on": "2099-01-13", "days_left": 9999})
+    shown = (await _call(client, 2, "alarmio_health/summary"))["result"]["subscription"]
+    assert shown["state"] == "active" and shown["expires_on"] == "2099-01-10" and shown["text"].startswith("Your subscription runs until")
