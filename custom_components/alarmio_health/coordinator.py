@@ -35,7 +35,6 @@ from .foxace_adapter import FoxaceAdapter
 from .heartbeat import HeartbeatClient, build_payload
 from .incidents import IncidentTracker
 from .models import EchoResult, FoxaceSnapshot, NetSnapshot, ProbeResult, StageTimings, Status, Verdict
-from .subscription import SubscriptionTracker, SubscriptionView, assess
 from .net.attribution import apply_verdict
 from .net.blame import blame, gateway_filtered, internet_filtered
 from .net.gateway import read_default_gateway
@@ -52,6 +51,7 @@ from .net.probes import (
 )
 from .probes.alarmio import probe_alarmio, probe_tls
 from .probes.foxace import ReconnectCounter, probe_ajax, probe_foxace, probe_stream
+from .subscription import SubscriptionTracker, SubscriptionView, assess
 
 _LOGGER = logging.getLogger(__name__)
 SLOW_READINGS_TO_DEGRADE = 2

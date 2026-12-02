@@ -60,14 +60,18 @@ def test_no_expiry_is_active_without_a_date():
     assert (view.state, view.text) == ("active", "Your subscription is active.")
 
 
-@pytest.mark.parametrize(("expires", "state"), [("2026-12-10", "active"), ("2026-12-09", "expiring"), ("2026-12-02", "expiring")])
+@pytest.mark.parametrize(
+    ("expires", "state"), [("2026-12-10", "active"), ("2026-12-09", "expiring"), ("2026-12-02", "expiring")]
+)
 def test_the_paid_warning_starts_at_seven_days(expires, state):
     assert assess(info(expires_on=expires), rejected=False, today=TODAY).state == state
 
 
 def test_expiring_text_names_the_date_the_distance_and_where_to_renew():
     view = assess(info(expires_on="2026-12-07"), rejected=False, today=TODAY)
-    assert view.text == "Your subscription period ends on 7 Dec 2026 (in 5 days). Renew at alarmio.net to keep Alarmio running."
+    assert view.text == (
+        "Your subscription period ends on 7 Dec 2026 (in 5 days). Renew at alarmio.net to keep Alarmio running."
+    )
 
 
 def test_expiring_today_and_tomorrow_read_naturally():
@@ -83,12 +87,18 @@ def test_a_trial_is_quiet_until_three_days_then_expiring():
 
 
 def test_grace_names_the_last_day_of_service():
-    view = assess(info(state="grace", expires_on="2026-12-01", ends_on="2026-12-04", days_left=-1), rejected=False, today=TODAY)
-    assert (view.state, view.text) == ("grace", "Payment is overdue. Alarmio keeps working until 4 Dec 2026. Renew at alarmio.net.")
+    view = assess(
+        info(state="grace", expires_on="2026-12-01", ends_on="2026-12-04", days_left=-1), rejected=False, today=TODAY
+    )
+    assert (view.state, view.text) == (
+        "grace", "Payment is overdue. Alarmio keeps working until 4 Dec 2026. Renew at alarmio.net."
+    )
 
 
 def test_a_lapsed_block_is_ended_even_though_the_heartbeat_worked():
-    view = assess(info(state="lapsed", expires_on="2026-11-20", ends_on="2026-11-23", days_left=-12), rejected=False, today=TODAY)
+    view = assess(
+        info(state="lapsed", expires_on="2026-11-20", ends_on="2026-11-23", days_left=-12), rejected=False, today=TODAY
+    )
     assert view.state == "ended" and "ended on 23 Nov 2026" in view.text and view.text.endswith("Renew at alarmio.net.")
 
 

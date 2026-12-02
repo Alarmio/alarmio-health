@@ -347,8 +347,12 @@ async def test_no_usable_block_changes_nothing(hass: HomeAssistant, exchange) ->
 
 async def test_a_rejected_session_after_the_last_day_reads_as_ended(hass: HomeAssistant, monkeypatch) -> None:
     coordinator = _build(hass, _ok, _snapshot())
-    coordinator.subscription.observe({"state": "active", "expires_on": "2026-11-20", "ends_on": "2026-11-23", "days_left": 3})
-    monkeypatch.setattr("custom_components.alarmio_health.coordinator.dt_util.utcnow", lambda: datetime(2026, 12, 2, 9, tzinfo=UTC))
+    coordinator.subscription.observe(
+        {"state": "active", "expires_on": "2026-11-20", "ends_on": "2026-11-23", "days_left": 3}
+    )
+    monkeypatch.setattr(
+        "custom_components.alarmio_health.coordinator.dt_util.utcnow", lambda: datetime(2026, 12, 2, 9, tzinfo=UTC)
+    )
     monkeypatch.setattr(type(coordinator.heartbeat), "rejected", property(lambda self: True))
     assert coordinator.subscription_view().state == "ended"
     monkeypatch.setattr(type(coordinator.heartbeat), "rejected", property(lambda self: False))
@@ -358,7 +362,9 @@ async def test_a_rejected_session_after_the_last_day_reads_as_ended(hass: HomeAs
 async def test_the_subscription_never_changes_the_probe_results(hass: HomeAssistant) -> None:
     coordinator = _build(hass, _ok, _snapshot())
     before = await coordinator._async_update_data()
-    coordinator.subscription.observe({"state": "grace", "expires_on": "2026-12-01", "ends_on": "2026-12-04", "days_left": -1})
+    coordinator.subscription.observe(
+        {"state": "grace", "expires_on": "2026-12-01", "ends_on": "2026-12-04", "days_left": -1}
+    )
     after = await coordinator._async_update_data()
     assert {k: v.status for k, v in before.items()} == {k: v.status for k, v in after.items()}
 

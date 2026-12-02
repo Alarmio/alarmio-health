@@ -184,7 +184,9 @@ async def test_the_stored_subscription_block_is_restored_at_setup(hass: HomeAssi
 
 
 @pytest.mark.parametrize("stored", ["garbage", ["a", "list"], {"state": "nonsense"}, {}])
-async def test_unreadable_stored_subscription_data_never_blocks_setup(hass: HomeAssistant, hass_storage, stored) -> None:
+async def test_unreadable_stored_subscription_data_never_blocks_setup(
+    hass: HomeAssistant, hass_storage, stored
+) -> None:
     hass_storage["alarmio_health.subscription"] = {"version": 1, "key": "alarmio_health.subscription", "data": stored}
     entry = await _setup(hass)
     assert entry.runtime_data.subscription.info is None

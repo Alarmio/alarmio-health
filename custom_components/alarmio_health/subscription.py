@@ -82,7 +82,8 @@ def _when(days: int) -> str:
 def _ended(info: SubscriptionInfo, days: int | None) -> SubscriptionView:
     last = info.ends_on or info.expires_on
     when = f"The subscription ended on {format_date(last)}." if last else "The subscription has ended."
-    return SubscriptionView("ended", f"Alarmio has stopped serving this account. {when} {_RENEW}", info.expires_on, info.ends_on, days)
+    text = f"Alarmio has stopped serving this account. {when} {_RENEW}"
+    return SubscriptionView("ended", text, info.expires_on, info.ends_on, days)
 
 
 def assess(info: SubscriptionInfo | None, *, rejected: bool, today: date) -> SubscriptionView:
@@ -103,7 +104,10 @@ def assess(info: SubscriptionInfo | None, *, rejected: bool, today: date) -> Sub
         if trial:
             text = f"Your trial ends on {expires} ({_when(days)})." if expires else "Your trial is ending."
         else:
-            text = f"Your subscription period ends on {expires} ({_when(days)}). Renew at alarmio.net to keep Alarmio running."
+            text = (
+                f"Your subscription period ends on {expires} ({_when(days)}). "
+                "Renew at alarmio.net to keep Alarmio running."
+            )
         return SubscriptionView("expiring", text, info.expires_on, info.ends_on, days)
     if trial:
         text = f"Your trial ends on {expires}." if expires else "Your trial is active."

@@ -58,7 +58,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: AlarmioHealthEntry) -> b
     try:
         coordinator.subscription = SubscriptionTracker.from_dict(await subscription_store.async_load())
     except Exception as err:  # noqa: BLE001 - corrupt data must never block setup
-        _LOGGER.warning("Alarmio Health could not restore the subscription state (%s); starting fresh", type(err).__name__)
+        _LOGGER.warning(
+            "Alarmio Health could not restore the subscription state (%s); starting fresh", type(err).__name__
+        )
     coordinator.subscription_store = subscription_store
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
