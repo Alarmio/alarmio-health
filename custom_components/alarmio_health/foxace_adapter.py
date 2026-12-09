@@ -21,7 +21,7 @@ from .models import DeviceHealth, FoxaceSnapshot
 _LOGGER = logging.getLogger(__name__)
 
 FOXACE_DOMAIN = "ajax"
-TESTED_VERSIONS = ("0.38.", "0.39.", "0.40.")
+TESTED_VERSIONS = ("0.38.", "0.39.", "0.40.", "0.41.", "0.42.")
 REFRESH_TIMEOUT_S = 20.0
 ARMED_STATES = frozenset({"ARMED", "NIGHT_MODE", "PARTIALLY_ARMED"})
 

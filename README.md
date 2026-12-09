@@ -22,7 +22,7 @@ you can use in automations and dashboards.
 ## Requirements
 
 - Home Assistant 2025.x. The integration is tested against 2025.1.4.
-- The foXaCe Ajax integration, v0.38, v0.39 or v0.40, set up in **Alarmio proxy mode**.
+- The foXaCe Ajax integration, v0.38 to v0.42, set up in **Alarmio proxy mode**.
 - An Alarmio account. Alarmio Health reuses the session foXaCe already has and holds no credentials of its own.
 
 ## Install

@@ -72,6 +72,17 @@ async def test_untested_version_is_flagged() -> None:
     assert (await _snapshot(adapter, version="1.2.0")).version_tested is False
 
 
+@pytest.mark.parametrize("version", ["0.38.0", "0.39.4", "0.40.4", "0.41.0", "0.42.0"])
+async def test_tested_versions_are_accepted(version: str) -> None:
+    adapter = FoxaceAdapter(_hass([_entry(_coordinator())]))
+    assert (await _snapshot(adapter, version=version)).version_tested is True
+
+
+async def test_next_untested_minor_is_flagged() -> None:
+    adapter = FoxaceAdapter(_hass([_entry(_coordinator())]))
+    assert (await _snapshot(adapter, version="0.43.0")).version_tested is False
+
+
 async def test_listener_records_update_age() -> None:
     coord = _coordinator()
     adapter = FoxaceAdapter(_hass([_entry(coord)]))
