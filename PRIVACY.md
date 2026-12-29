@@ -37,6 +37,10 @@ The short reasons can mention the foXaCe version and counts such as "2 offline, 
 
 The panel's **What is sent to Alarmio** section shows the exact data. Turning the switch off stops the extra data from the next heartbeat on.
 
+## Asking Alarmio why a device is faulty
+
+When foXaCe reports that an Ajax device has a malfunction, Alarmio Health asks your Alarmio proxy for that one device's record, so the **Ajax malfunctions** sensor can say what is wrong. The request uses the same Alarmio session foXaCe already holds and goes only to your Alarmio proxy over https. It carries your Alarmio user, hub and device identifiers in the address, and no names. It is made only for devices that are already faulty (at most five at a time, and each answer is kept for ten minutes). The device names and reasons are shown in Home Assistant only: they are **not** added to the heartbeat, and are sent to Alarmio only if you have turned on "Share diagnostics with Alarmio", exactly as before.
+
 ## The internet check contacts a third party
 
 The Internet connection check pings an address on the internet from your network. The default is `1.1.1.1` (Cloudflare), so Cloudflare can see a ping from your connection. You can change the address, or turn the check off, under **Settings > Devices & services > Alarmio Health > Configure**. The router check only contacts your own router. If pings are not allowed on your Home Assistant system, the router and the internet address get TCP connection attempts (ports 80 and 443) instead of pings. In direct mode (without the Alarmio proxy) Home Assistant also makes one unauthenticated request a minute to Ajax's API host (`api.ajax.systems`) to check that it is reachable; nothing about you is sent in it. The addresses are stored in Home Assistant and are not sent to Alarmio. The diagnostics sharing described above is unchanged.

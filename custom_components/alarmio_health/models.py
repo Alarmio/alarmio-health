@@ -36,6 +36,17 @@ class DeviceHealth:
     malfunctions: int
     battery_level: int | None
     signal_strength: int | None
+    device_id: str | None = None
+    hub_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class MalfunctionEntry:
+    """One faulty Ajax device, by name, with Alarmio's reasons when it gave any. Local to Home Assistant only."""
+
+    name: str
+    count: int
+    details: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

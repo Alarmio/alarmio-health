@@ -641,3 +641,34 @@ async def test_update_success_with_raising_bool_is_warned_once(caplog: pytest.Lo
         await _snapshot(adapter)
     assert first.update_ok is False
     assert len(_update_warnings(caplog)) == 1 and "secret" not in caplog.text
+
+
+async def test_device_ids_are_carried_so_malfunction_detail_can_be_fetched():
+    coord = _coordinator()
+    device = SimpleNamespace(
+        name="Door", online=True, malfunctions=1, battery_level=88, signal_strength=2, id="D1", hub_id="H1"
+    )
+    coord.account.spaces["s1"].devices = {"d1": device}
+    adapter = FoxaceAdapter(_hass([_entry(coord)]))
+    snap = await _snapshot(adapter)
+    assert (snap.devices[0].device_id, snap.devices[0].hub_id) == ("D1", "H1")
+
+
+async def test_a_device_without_ids_is_still_reported():
+    coord = _coordinator()
+    adapter = FoxaceAdapter(_hass([_entry(coord)]))
+    snap = await _snapshot(adapter)
+    assert (snap.devices[0].device_id, snap.devices[0].hub_id) == (None, None)
+
+
+def test_user_id_comes_from_the_foxace_api():
+    coord = _coordinator()
+    coord.api.user_id = "U1"
+    assert FoxaceAdapter(_hass([_entry(coord)])).user_id() == "U1"
+
+
+def test_user_id_is_none_when_foxace_is_absent_or_odd():
+    assert FoxaceAdapter(_hass([])).user_id() is None
+    coord = _coordinator()
+    coord.api.user_id = 12345
+    assert FoxaceAdapter(_hass([_entry(coord)])).user_id() is None

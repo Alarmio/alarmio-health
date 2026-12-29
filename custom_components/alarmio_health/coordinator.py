@@ -34,7 +34,17 @@ from .echo import EchoRequest, EchoTracker
 from .foxace_adapter import FoxaceAdapter
 from .heartbeat import HeartbeatClient, build_payload
 from .incidents import IncidentTracker
-from .models import EchoResult, FoxaceSnapshot, NetSnapshot, ProbeResult, StageTimings, Status, Verdict
+from .malfunction_detail import MalfunctionDetailFetcher
+from .models import (
+    EchoResult,
+    FoxaceSnapshot,
+    MalfunctionEntry,
+    NetSnapshot,
+    ProbeResult,
+    StageTimings,
+    Status,
+    Verdict,
+)
 from .net.attribution import apply_verdict
 from .net.blame import blame, gateway_filtered, internet_filtered
 from .net.gateway import read_default_gateway
@@ -93,6 +103,9 @@ class AlarmioHealthCoordinator(DataUpdateCoordinator[dict[str, ProbeResult]]):
         self._icmp_mode: str | None = None
         self._degraded_streaks: dict[str, int] = {}
         self._stall_streak = 0
+        self.malfunction_fetcher = MalfunctionDetailFetcher(http)
+        self.malfunctions: tuple[MalfunctionEntry, ...] = ()
+        self.malfunctions_known = False
 
     def _failed(self, step: str, err: Exception) -> None:
         """Warn once per distinct step failure, by exception class name only."""
@@ -301,10 +314,33 @@ class AlarmioHealthCoordinator(DataUpdateCoordinator[dict[str, ProbeResult]]):
         else:
             self._recovered("save")
 
+    async def _observe_malfunctions(self, snapshot: FoxaceSnapshot | None) -> None:
+        """Name each faulty device and, when Alarmio can say, why. Local only: never part of a probe detail."""
+        devices = [d for d in snapshot.devices if d.malfunctions > 0] if snapshot else []
+        self.malfunctions_known = bool(snapshot and snapshot.devices)
+        reasons: dict[str, tuple[str, ...]] = {}
+        if devices and snapshot is not None:
+            try:
+                user_id = self.adapter.user_id()
+                reasons = await self.malfunction_fetcher.details(
+                    snapshot.proxy_url,
+                    self.adapter.session_token(),
+                    user_id if isinstance(user_id, str) else None,
+                    devices,
+                )
+            except Exception as err:  # noqa: BLE001 - the reason is a bonus; the device is still reported
+                self._failed("malfunction-detail", err)
+            else:
+                self._recovered("malfunction-detail")
+        self.malfunctions = tuple(
+            MalfunctionEntry(d.name, d.malfunctions, reasons.get(d.device_id or "", ())) for d in devices
+        )
+
     async def _async_update_data(self) -> dict[str, ProbeResult]:
         """Run all probes with one shared timestamp and always return every probe key."""
         now = dt_util.utcnow()
         snapshot = await self._snapshot(now)
+        await self._observe_malfunctions(snapshot)
         proxy_url = snapshot.proxy_url if snapshot else None
         proxy_mode = proxy_url is not None
         measuring = asyncio.ensure_future(self._measure(proxy_url))

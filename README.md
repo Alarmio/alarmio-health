@@ -145,6 +145,7 @@ All entities belong to one service device, "Alarmio Health". Unique IDs are `<en
 | `ajaxcloud_problem` | Ajax cloud problem | binary sensor |
 | `alarmio_latency` | Alarmio latency | sensor (ms) |
 | `subscription` | Alarmio subscription | sensor (`unknown`, `trial`, `active`, `expiring`, `grace`, `ended`; attributes `detail`, `expires_on`, `ends_on`, `days_left`) |
+| `ajax_malfunctions` | Ajax malfunctions | sensor (number of Ajax devices reporting a malfunction, or `unknown` until foXaCe has listed your devices; attributes `devices` = each faulty device with its `name`, `malfunctions` count and `details`, and `summary` = one sentence for a notification). The reason in `details` is read from Alarmio when Ajax provides one; when it does not, the device is still named and shows "reason not given". Names and reasons stay inside Home Assistant. |
 | `share_diagnostics` | Share diagnostics with Alarmio | switch |
 
 ## The panel

@@ -379,3 +379,77 @@ async def test_the_block_from_this_cycles_heartbeat_is_kept_in_the_same_cycle(ha
     coordinator = _build(hass, handler, _snapshot())
     await coordinator._async_update_data()
     assert coordinator.subscription.info is not None and coordinator.subscription.info.state == "active"
+
+
+def _faulty_snapshot() -> FoxaceSnapshot:
+    return FoxaceSnapshot(
+        installed=True, version="0.39.0", version_tested=True, proxy_mode=True, proxy_url="https://a.test",
+        update_ok=True, seconds_since_update=10.0, sse_connected=True, armed=False,
+        devices=(
+            DeviceHealth("Garage door", True, 1, 90, 2, "D1", "H1"),
+            DeviceHealth("Fine", True, 0, 90, 2, "D2", "H1"),
+        ),
+    )
+
+
+def _with_user(coordinator: AlarmioHealthCoordinator) -> AlarmioHealthCoordinator:
+    coordinator.adapter.user_id.return_value = "U1"
+    return coordinator
+
+
+async def test_a_faulty_device_is_named_with_its_reason(hass: HomeAssistant) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/user/U1/hubs/H1/devices/D1":
+            return httpx.Response(200, json={"malfunctions": ["TAMPER_OPEN"]})
+        return httpx.Response(200, json={"ok": True})
+
+    coordinator = _with_user(_build(hass, handler, _faulty_snapshot()))
+    await coordinator._async_update_data()
+    assert [(m.name, m.count, m.details) for m in coordinator.malfunctions] == [("Garage door", 1, ("Tamper open",))]
+
+
+async def test_the_device_is_still_named_when_the_reason_cannot_be_fetched(hass: HomeAssistant) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/api/user/"):
+            return httpx.Response(500)
+        return httpx.Response(200, json={"ok": True})
+
+    coordinator = _with_user(_build(hass, handler, _faulty_snapshot()))
+    await coordinator._async_update_data()
+    assert [(m.name, m.count, m.details) for m in coordinator.malfunctions] == [("Garage door", 1, ())]
+
+
+async def test_no_faulty_devices_means_nothing_to_report_and_no_lookups(hass: HomeAssistant) -> None:
+    paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        return httpx.Response(200, json={"ok": True})
+
+    coordinator = _with_user(_build(hass, handler, _snapshot()))
+    await coordinator._async_update_data()
+    assert coordinator.malfunctions == ()
+    assert not any(p.startswith("/api/user/") for p in paths)
+
+
+async def test_device_names_never_reach_the_server_unless_diagnostics_are_on(hass: HomeAssistant) -> None:
+    bodies: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/heartbeat":
+            bodies.append(request.content.decode())
+        if request.url.path == "/api/user/U1/hubs/H1/devices/D1":
+            return httpx.Response(200, json={"malfunctions": ["TAMPER_OPEN"]})
+        return httpx.Response(200, json={"ok": True})
+
+    coordinator = _with_user(_build(hass, handler, _faulty_snapshot()))
+    await coordinator._async_update_data()
+    assert bodies and "Garage" not in bodies[-1] and "Tamper" not in bodies[-1]
+
+
+async def test_a_lookup_failure_never_breaks_the_probe_cycle(hass: HomeAssistant) -> None:
+    coordinator = _with_user(_build(hass, _ok, _faulty_snapshot()))
+    coordinator.malfunction_fetcher.details = AsyncMock(side_effect=RuntimeError("boom"))
+    data = await coordinator._async_update_data()
+    assert set(data) == set(PROBES)
+    assert [(m.name, m.count) for m in coordinator.malfunctions] == [("Garage door", 1)]

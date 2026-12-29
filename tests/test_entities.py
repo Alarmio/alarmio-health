@@ -9,7 +9,7 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.alarmio_health.const import DOMAIN, PROBES
-from custom_components.alarmio_health.models import ProbeResult, Status
+from custom_components.alarmio_health.models import MalfunctionEntry, ProbeResult, Status
 from custom_components.alarmio_health.subscription import SubscriptionTracker
 
 PANEL = "custom_components.alarmio_health.panel.async_register_panel"
@@ -48,14 +48,15 @@ async def test_entities_are_registered_with_stable_unique_ids(hass: HomeAssistan
         *(("sensor", f"e1_{p}_status") for p in PROBES),
         ("sensor", "e1_alarmio_latency"),
         ("sensor", "e1_subscription"),
+        ("sensor", "e1_ajax_malfunctions"),
         *(("binary_sensor", f"e1_{p}_problem") for p in PROBES),
         ("switch", "e1_share_diagnostics"),
     }
     actual = {(e.domain, e.unique_id) for e in registry.entities.values() if e.platform == DOMAIN}
     assert actual == expected
-    assert len(expected) == 21
+    assert len(expected) == 22
     entity_ids = [e.entity_id for e in registry.entities.values() if e.platform == DOMAIN]
-    assert len(set(entity_ids)) == 21
+    assert len(set(entity_ids)) == 22
     assert "sensor.alarmio_health_alarmio_reachability" in entity_ids
     assert "binary_sensor.alarmio_health_event_stream_problem" in entity_ids
     assert "switch.alarmio_health_share_diagnostics_with_alarmio" in entity_ids
@@ -213,3 +214,50 @@ async def test_the_subscription_sensor_is_not_a_probe(hass: HomeAssistant) -> No
     entry = await _setup(hass)
     assert "subscription" not in PROBES
     assert entry.runtime_data.data is not None and "subscription" not in entry.runtime_data.data
+
+
+async def _malfunction_state(hass: HomeAssistant, entry: MockConfigEntry, known: bool, *entries: MalfunctionEntry):
+    coordinator = entry.runtime_data
+    coordinator.malfunctions = tuple(entries)
+    coordinator.malfunctions_known = known
+    coordinator.async_set_updated_data(dict(coordinator.data))
+    await hass.async_block_till_done()
+    return hass.states.get("sensor.alarmio_health_ajax_malfunctions")
+
+
+async def test_the_malfunction_sensor_counts_faulty_devices_and_names_them(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    state = await _malfunction_state(
+        hass, entry, True,
+        MalfunctionEntry("Garage door", 1, ("Tamper open", "Low battery")),
+        MalfunctionEntry("Hall motion", 2),
+    )
+    assert state.state == "2"
+    assert state.attributes["devices"] == [
+        {"name": "Garage door", "malfunctions": 1, "details": ["Tamper open", "Low battery"]},
+        {"name": "Hall motion", "malfunctions": 2, "details": []},
+    ]
+    assert state.attributes["summary"] == "Garage door: Tamper open, Low battery; Hall motion: reason not given"
+
+
+async def test_the_malfunction_sensor_is_zero_when_all_is_well(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    state = await _malfunction_state(hass, entry, True)
+    assert state.state == "0"
+    assert state.attributes["devices"] == []
+    assert state.attributes["summary"] == "No device malfunctions."
+
+
+async def test_the_malfunction_sensor_is_unknown_not_zero_when_devices_are_not_known(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    state = await _malfunction_state(hass, entry, False)
+    assert state.state == "unknown"
+
+
+async def test_the_malfunction_summary_and_list_are_bounded(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    many = [MalfunctionEntry(f"Device {i}", 1, ("x" * 80,)) for i in range(40)]
+    state = await _malfunction_state(hass, entry, True, *many)
+    assert state.state == "40"
+    assert len(state.attributes["devices"]) == 20
+    assert len(state.attributes["summary"]) <= 255

@@ -42,7 +42,13 @@ def _device_health(d: Any) -> DeviceHealth | None:
     if any(v is _MISSING for v in values):
         return None
     name, online, malfunctions, battery, signal = values
-    return DeviceHealth(name, bool(online), int(malfunctions or 0), battery, signal)
+    # The ids are optional: they only let us ask Alarmio WHAT is wrong with a faulty device.
+    device_id, hub_id = (_text_or_none(getattr(d, a, None)) for a in ("id", "hub_id"))
+    return DeviceHealth(name, bool(online), int(malfunctions or 0), battery, signal, device_id, hub_id)
+
+
+def _text_or_none(value: Any) -> str | None:
+    return value if isinstance(value, str) and value else None
 
 
 class FoxaceAdapter:
@@ -140,6 +146,16 @@ class FoxaceAdapter:
             return token if isinstance(token, str) else None
         except Exception as err:  # noqa: BLE001 - must never raise
             _LOGGER.debug("Could not read the foXaCe session token (%s)", type(err).__name__)
+            return None
+
+    def user_id(self) -> str | None:
+        """foXaCe's Alarmio user id (needed to address a device on the proxy); None if unavailable."""
+        try:
+            coordinator = self._coordinator()
+            value = getattr(getattr(coordinator, "api", None), "user_id", None) if coordinator is not None else None
+            return _text_or_none(value)
+        except Exception as err:  # noqa: BLE001 - must never raise
+            _LOGGER.debug("Could not read the foXaCe user id (%s)", type(err).__name__)
             return None
 
     async def snapshot(self, now: datetime) -> FoxaceSnapshot:

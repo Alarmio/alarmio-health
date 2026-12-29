@@ -13,6 +13,8 @@ from .coordinator import AlarmioHealthCoordinator
 from .entity import MAX_DETAIL_LENGTH, HealthEntity
 from .models import Status
 
+MAX_LISTED_DEVICES = 20
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: AlarmioHealthEntry, async_add_entities: AddEntitiesCallback
@@ -22,6 +24,7 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [StatusSensor(coordinator, entry.entry_id, p) for p in PROBES]
     entities.append(LatencySensor(coordinator, entry.entry_id))
     entities.append(SubscriptionSensor(coordinator, entry.entry_id))
+    entities.append(MalfunctionsSensor(coordinator, entry.entry_id))
     async_add_entities(entities)
 
 
@@ -106,3 +109,36 @@ class SubscriptionSensor(HealthEntity, SensorEntity):
             "ends_on": view.ends_on.isoformat() if view.ends_on else None,
             "days_left": view.days_left,
         }
+
+
+class MalfunctionsSensor(HealthEntity, SensorEntity):
+    """How many Ajax devices report a malfunction, and which ones: for dashboards and automations.
+
+    The names and reasons stay inside Home Assistant. They are never put in a probe detail, because probe details
+    are sent to Alarmio on every heartbeat and device names are only shared when diagnostics sharing is on.
+    """
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = "devices"
+    _attr_name = "Ajax malfunctions"
+
+    def __init__(self, coordinator: AlarmioHealthCoordinator, entry_id: str) -> None:
+        """Create the malfunctions sensor."""
+        super().__init__(coordinator, entry_id)
+        self._attr_unique_id = f"{entry_id}_ajax_malfunctions"
+
+    @property
+    def native_value(self) -> int | None:
+        """Faulty devices now; None (unknown) until foXaCe has reported devices, never a false zero."""
+        return len(self.coordinator.malfunctions) if self.coordinator.malfunctions_known else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        """Each faulty device with its reasons, and one bounded sentence for notifications."""
+        entries = self.coordinator.malfunctions
+        devices = [
+            {"name": e.name, "malfunctions": e.count, "details": list(e.details)} for e in entries[:MAX_LISTED_DEVICES]
+        ]
+        parts = [f"{e.name}: {', '.join(e.details) if e.details else 'reason not given'}" for e in entries]
+        summary = "; ".join(parts) if parts else "No device malfunctions."
+        return {"devices": devices, "summary": summary[:MAX_DETAIL_LENGTH]}
